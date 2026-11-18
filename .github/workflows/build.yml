@@ -442,7 +442,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo prlimit --pid "$$" --nofile=524288:524288
-          just composefs-vm-test "${UTAH_TAG}"
+          COMPOSEFS_TEST_UPDATE_SERVICE=0 just composefs-vm-test "${UTAH_TAG}"
 
       - name: Move a LUKS2+btrfs ostree host with to-existing-root
         if: matrix.suite == 'to-existing-root'
