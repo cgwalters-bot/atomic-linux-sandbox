@@ -35,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: cgwalters-forge/actions/lint@main
-      - run: shellcheck build/*.sh custom/system/usr/libexec/k3s-* tests/*.sh tests/k3s-ci/*.sh tests/kubevirt/*.sh
+      - run: shellcheck build/*.sh custom/system/usr/libexec/k3s-* tests/*.sh tests/k3s-ci/*.sh tests/kubevirt/*.sh tests/sealed/*.sh
 
   # Pull requests build and lint the image (the Containerfile ends with
   # `bootc container lint`) and never push. On main the image is pushed only
@@ -120,19 +120,21 @@ jobs:
   # root unlocked by the VM's swtpm and reboots unattended
   # (`just tpm2-luks-vm-test`); vm-watchdog turns on the opt-in watchdog
   # and panic reboot in an installed VM with an emulated watchdog
-  # (`just watchdog-vm-test`). KubeVirt (nested KVM inside that VM) is not
-  # run here.
+  # (`just watchdog-vm-test`); vm-sealed tests Secure Boot with disposable
+  # signing keys before merge, not during promotion. KubeVirt (nested KVM
+  # inside that VM) is not run here.
   vm:
     name: vm-${{ matrix.suite }}
     needs: image
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: ${{ matrix.suite == 'sealed' && 120 || 60 }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
         suite: [smoke, k3s, lifecycle, to-existing-root, tpm2-luks, watchdog]
+        include: ${{ fromJSON(github.ref == 'refs/heads/main' && '[]' || '[{"suite":"sealed"}]') }}
     env:
       # renovate: datasource=github-releases depName=bootc-dev/bcvk
       BCVK_VERSION: 0.21.0
@@ -237,6 +239,14 @@ jobs:
           set -euo pipefail
           sudo prlimit --pid "$$" --nofile=524288:524288
           just watchdog-vm-test "${DEFAULT_TAG}"
+
+      - name: Enroll disposable Secure Boot keys and boot the sealed image
+        if: matrix.suite == 'sealed'
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends openssl efitools sbsigntool binutils fdisk mtools
+          sudo prlimit --pid "$$" --nofile=524288:524288
+          just sealed-vm-test /usr/share/OVMF/OVMF_CODE_4M.secboot.fd /usr/share/OVMF/OVMF_VARS_4M.fd "${DEFAULT_TAG}"
 
   # "The host runs k3s, and k3s runs CI jobs" on the image job's archive
   # (`just k3s-ci-vm-test`): a disposable Forgejo and forgejo-runner, both
