@@ -12,7 +12,7 @@
 # reused ESP (libvirt-vm.sh, report_boot).
 #
 # Usage: to-existing-root-vm-test.sh IMAGE (e.g. localhost/atomic-linux:stable)
-# Environment: BCVK, BCVK_CONNECTION, PODMAN, START_IMAGE, EXPECT_BOOTLOADER
+# Environment: BCVK, BCVK_CONNECTION, BCVK_FIRMWARE, PODMAN, START_IMAGE, EXPECT_BOOTLOADER
 # (grub); KEEP_FAILED_VM=1 keeps a failed VM for debugging. Needs qemu-img
 # and virsh.
 
@@ -179,7 +179,7 @@ setup=$(printf '%s\nmake_start_disk %q %q %q %q\n' "$(declare -f make_start_disk
 # image; its disk is then replaced with the one laid out above.
 created=1
 "${BCVK}" libvirt --connect "${BCVK_CONNECTION}" run --name "${VM_NAME}" --bind-storage-ro \
-	--filesystem btrfs --disk-size 20G --memory 4G --cpus 4 --platform-console-log "${work}/serial.log" \
+	${BCVK_FIRMWARE:+--firmware "${BCVK_FIRMWARE}"} --filesystem btrfs --disk-size 20G --memory 4G --cpus 4 --platform-console-log "${work}/serial.log" \
 	--detach --ssh-wait "${test_repo}:ostree"
 "${BCVK}" libvirt --connect "${BCVK_CONNECTION}" stop --force "${VM_NAME}"
 disk=$(virsh -c "${BCVK_CONNECTION}" domblklist "${VM_NAME}" --details | awk '$2 == "disk" { print $4; exit }')

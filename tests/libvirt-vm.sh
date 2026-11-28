@@ -1,10 +1,13 @@
 #!/usr/bin/bash
 # Helpers for the libvirt VM tests, sourced by them. The caller sets
-# VM_NAME, and may set BCVK, BCVK_CONNECTION, PODMAN, BOOT_WAIT_SECS and
-# EXPECT_BOOTLOADER.
+# VM_NAME, and may set BCVK, BCVK_CONNECTION, BCVK_FIRMWARE, PODMAN,
+# BOOT_WAIT_SECS and EXPECT_BOOTLOADER.
 
 BCVK="${BCVK:-bcvk}"
 BCVK_CONNECTION="${BCVK_CONNECTION:-qemu:///session}"
+# `bcvk libvirt run --firmware` for vm_install and the to-existing-root test,
+# e.g. uefi-insecure; empty keeps bcvk's default, UEFI with Secure Boot.
+BCVK_FIRMWARE="${BCVK_FIRMWARE:-}"
 PODMAN="${PODMAN:-podman}"
 BOOT_WAIT_SECS="${BOOT_WAIT_SECS:-300}"
 # The bootloader the installed system must have been started by, as bootc
@@ -35,7 +38,7 @@ derive_image() {
 # VM see images built on the host later.
 vm_install() {
 	"${BCVK}" libvirt --connect "${BCVK_CONNECTION}" run --name "${VM_NAME}" --update-from-host \
-		--filesystem btrfs --detach --ssh-wait "$@"
+		${BCVK_FIRMWARE:+--firmware "${BCVK_FIRMWARE}"} --filesystem btrfs --detach --ssh-wait "$@"
 }
 
 vm() {
