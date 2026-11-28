@@ -74,6 +74,19 @@ The shared base, in both variants:
   modules and sysctls k3s needs only when k3s is enabled, so a host that
   never runs k3s is unaffected. `/usr/libexec/k3s-validate` is a bounded
   acceptance check for test VMs.
+  CoreDNS forwards to the servers in `/run/systemd/resolve/resolv.conf`,
+  without systemd-resolved's per-link routing, so pods miss names that a VPN
+  or split-DNS link serves. With `K3S_DNS_FORWARD_PER_LINK=1` in
+  `/etc/default/k3s-preflight`, `k3s-dns-forward.service` runs before k3s and
+  writes the per-link domains (from `resolvectl domain` and `resolvectl dns`)
+  into k3s's `coredns-custom` ConfigMap, which it then owns, so don't ship
+  another `coredns-custom` with it. Names that are not plain DNS names, the
+  root domain, zones at or above `cluster.local` or the pod and service
+  reverse zones, and the host's loopback and link-local servers are skipped.
+  Turned off, it empties the ConfigMap. It is a snapshot: until you run
+  `systemctl start k3s-dns-forward.service` again after the host's network
+  or VPN changes, pods keep querying the old servers, which on another
+  network may be different hosts.
 - `runner.slice`, a memory- and CPU-capped slice for CI runners and job
   VMs, unused until a unit opts in; see
   [Runner slice](#runner-slice).
@@ -170,7 +183,7 @@ trust bootstrap are validated. Configuration hooks:
 | --- | --- |
 | `/usr/libexec/atomic-linux/write-image-info` | Record the derived image's name and update origin in `image-info.json` |
 | `/etc/rancher/k3s/config.yaml.d/*.yaml` | k3s settings; use `kubelet-arg+:` to add kubelet reservations without replacing the base list |
-| `/etc/default/k3s-preflight` | `K3S_PREFLIGHT_REQUIRE_KVM=1` on KubeVirt hosts |
+| `/etc/default/k3s-preflight` | `K3S_PREFLIGHT_REQUIRE_KVM=1` on KubeVirt hosts; `K3S_DNS_FORWARD_PER_LINK=1` to forward pod DNS for per-link domains (owns `coredns-custom`) |
 | `/etc/systemd/system/runner.slice.d/*.conf` | Runner memory and CPU limits; see [Runner slice](#runner-slice) |
 | `/etc/modules-load.d/`, `/etc/modprobe.d/` | Hardware modules and options, e.g. `kvm_intel nested=1` |
 | `/etc/ssh/sshd_config.d/` | sshd settings; a file sorting before `40-atomic-linux.conf` overrides the key-only defaults |

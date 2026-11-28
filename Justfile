@@ -113,6 +113,7 @@ lint:
     shellcheck build/*.sh custom/system/usr/libexec/k3s-* tests/*.sh tests/image/*.sh tests/kubevirt/*.sh
     python3 -B -m unittest discover -s tests -p 'test_transient_etc*.py'
     python3 -B -m unittest discover -s tests -p 'test_desktop.py'
+    python3 -B -m unittest discover -s tests -p 'test_k3s_dns_forward.py'
 
 # Offline signing guards and policy shape; no credentials or registry required.
 [group('Quality')]
