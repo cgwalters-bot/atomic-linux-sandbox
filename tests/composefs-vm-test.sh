@@ -3,7 +3,9 @@
 # disposable libvirt VM: install, then upgrade, switch and rollback across
 # three derived images, with an /etc and /var edit that must survive. After
 # the install it records which bootloader started the system, the Secure
-# Boot state and the ESP's headroom (libvirt-vm.sh, report_boot).
+# Boot state and the ESP's headroom (libvirt-vm.sh, report_boot), and
+# reports, without failing, whether btrfs fs-verity reads of compressed
+# extents work (btrfs-verity-check.sh).
 #
 # Usage: composefs-vm-test.sh IMAGE (e.g. localhost/atomic-linux:composefs)
 # Environment: BCVK, BCVK_CONNECTION, PODMAN, EXPECT_BOOTLOADER (grub);
@@ -16,6 +18,7 @@ image="${1:?usage: $0 IMAGE}"
 source "$(dirname "$0")/libvirt-vm.sh"
 
 readonly MARKER=/usr/share/atomic-linux-composefs-test
+readonly VERITY_CHECK_SECS=300
 
 run_id=$(< /proc/sys/kernel/random/uuid)
 VM_NAME="atomic-linux-composefs-${run_id:0:8}"
@@ -77,6 +80,12 @@ echo local-etc > /etc/atomic-linux-composefs-test
 echo local-var > /var/atomic-linux-composefs-test'
 expect_marker one
 check_boot
+# Report only until a kernel with the fix exists to pin (issue #94).
+verity_check=$(base64 -w0 "$(dirname "$0")/btrfs-verity-check.sh")
+# The guest's own timeout stops it there too, before the gating steps go on.
+if ! VM_CALL_TIMEOUT=$((VERITY_CHECK_SECS + 30)) vm "echo ${verity_check} | base64 -d >/run/btrfs-verity-check.sh && timeout ${VERITY_CHECK_SECS} bash /run/btrfs-verity-check.sh"; then
+	echo "${GITHUB_ACTIONS:+::warning::}btrfs fs-verity check failed or found the read bug; see its output above" >&2
+fi
 
 derive two current
 vm 'bootc upgrade'
