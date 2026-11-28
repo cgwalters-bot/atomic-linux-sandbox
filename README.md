@@ -432,10 +432,22 @@ just ephemeral-smoke                       # stateless boot: identity, network, 
 just vm-create && just vm-test             # persistent VM on a btrfs root
 just k3s-vm-create && just k3s-vm-test     # enables k3s in the VM, runs k3s-validate
 just kubevirt-test                         # nested KVM: disposable VM, KubeVirt L2 guest
+just k3s-ci-vm-test                        # k3s runs a Forgejo Actions job in a disposable VM
 ```
 
 `kubevirt-test` needs nested virtualization on the machine running it and
 removes the VM it creates; `KEEP_FAILED_VM=1` keeps a failed one.
+
+`k3s-ci-vm-test` ([tests/k3s-ci-vm-test.sh](tests/k3s-ci-vm-test.sh)) installs
+the image in a disposable VM, enables k3s and runs `k3s-validate`, then the
+checks in [tests/k3s-ci/checks.sh](tests/k3s-ci/checks.sh): pods resolve what
+the host resolves, `hostUsers: false` pods get their own user IDs and can run
+rootless podman, and `forgejo-runner one-job` in a pod runs a workflow that a
+disposable Forgejo, also in k3s, dispatched. It needs network access for the
+pinned images. `POD_DNS_NAMES` (default `fedoraproject.org`) lists the names
+pods must resolve as the VM itself does. It also reports, without failing,
+whether a KVM guest boots inside the VM. The non-gating
+`vm-k3s-ci` CI job runs it on pull requests.
 
 ## Release
 

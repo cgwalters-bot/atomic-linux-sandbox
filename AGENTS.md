@@ -25,10 +25,12 @@ rules come from [cgwalters-forge/agenthome](https://github.com/cgwalters-forge/a
 - `custom/system/`: files copied onto `/` by `build/10-build.sh`.
 - `custom/brew`, `custom/flatpaks`, `custom/ujust`: user-facing examples.
 - `tests/kubevirt/`: the nested-KVM acceptance fixture for `just kubevirt-test`.
+- `tests/k3s-ci/`: the in-VM checks for `just k3s-ci-vm-test`.
 - `.github/workflows/build.yml`: lint, image build, VM tests (`vm-smoke`,
   `vm-k3s`, `vm-lifecycle`) on PRs; on `main`, push as `git-<sha>` and
   promote that digest to `stable` once the VM tests pass. `image-utah` and
-  `vm-utah-*` build and boot the Utah variant on PRs, not required by `ci`.
+  `vm-utah-*` build and boot the Utah variant on PRs, not required by `ci`;
+  neither is `vm-k3s-ci`.
 
 ## Build, lint and test
 

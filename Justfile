@@ -110,7 +110,7 @@ build-utah tag="utah":
 # ShellCheck over build scripts, host helpers and tests, plus audit parser tests.
 [group('Quality')]
 lint:
-    shellcheck build/*.sh custom/system/usr/libexec/k3s-* custom/system/usr/libexec/tailscale-* custom/variants/desktop/system/usr/libexec/tailscale-* tests/*.sh tests/image/*.sh tests/kubevirt/*.sh
+    shellcheck build/*.sh custom/system/usr/libexec/k3s-* custom/system/usr/libexec/tailscale-* custom/variants/desktop/system/usr/libexec/tailscale-* tests/*.sh tests/image/*.sh tests/k3s-ci/*.sh tests/kubevirt/*.sh
     python3 -B -m unittest discover -s tests -p 'test_transient_etc*.py'
     python3 -B -m unittest discover -s tests -p 'test_desktop.py'
     python3 -B -m unittest discover -s tests -p 'test_k3s_dns_forward.py'
@@ -233,6 +233,11 @@ composefs-vm-test tag=DEFAULT_TAG:
 [group('Virtual Machine')]
 to-existing-root-vm-test tag=DEFAULT_TAG:
     bash tests/to-existing-root-vm-test.sh "{{ local_image }}:{{ tag }}"
+
+# k3s running a Forgejo Actions job end to end in a disposable VM; also reports nested KVM.
+[group('Virtual Machine')]
+k3s-ci-vm-test tag=DEFAULT_TAG:
+    bash tests/k3s-ci-vm-test.sh "{{ local_image }}:{{ tag }}"
 
 # Install a transient-/etc build in a disposable VM; report what writes /etc.
 [group('Virtual Machine')]
