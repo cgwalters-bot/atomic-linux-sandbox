@@ -1,0 +1,4 @@
+# Prompts for an interactive Tailscale login when the node has neither an
+# auth key credential nor a login; tailscale-login-notify (a user unit,
+# enabled by build/40-variant.sh) shows the URL.
+tailscale-login.service

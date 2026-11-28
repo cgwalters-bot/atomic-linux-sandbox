@@ -110,7 +110,7 @@ build-utah tag="utah":
 # ShellCheck over build scripts, host helpers and tests, plus audit parser tests.
 [group('Quality')]
 lint:
-    shellcheck build/*.sh custom/system/usr/libexec/k3s-* tests/*.sh tests/image/*.sh tests/kubevirt/*.sh
+    shellcheck build/*.sh custom/system/usr/libexec/k3s-* custom/system/usr/libexec/tailscale-* custom/variants/desktop/system/usr/libexec/tailscale-* tests/*.sh tests/image/*.sh tests/kubevirt/*.sh
     python3 -B -m unittest discover -s tests -p 'test_transient_etc*.py'
     python3 -B -m unittest discover -s tests -p 'test_desktop.py'
     python3 -B -m unittest discover -s tests -p 'test_k3s_dns_forward.py'
@@ -177,6 +177,14 @@ ephemeral-smoke tag=DEFAULT_TAG:
     set -euo pipefail
     script=$(base64 -w0 tests/ephemeral-smoke.sh)
     {{ BCVK }} ephemeral run-ssh "{{ local_image }}:{{ tag }}" -- "echo ${script} | base64 -d | sudo env EXPECT_IMAGE_NAME={{ IMAGE_NAME }} EXPECT_TAG={{ tag }} EXPECT_VARIANT={{ VARIANT }} bash"
+
+# Stateless desktop boot without a Tailscale credential: enroll skipped, login waiting with an AuthURL.
+[group('Virtual Machine')]
+tailscale-login-test tag=DEFAULT_TAG:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    script=$(base64 -w0 tests/tailscale-login.sh)
+    {{ BCVK }} ephemeral run-ssh "{{ local_image }}:{{ tag }}" -- "echo ${script} | base64 -d | sudo bash"
 
 # Write a reusable QCOW2 disk from containers-storage.
 [group('Virtual Machine')]

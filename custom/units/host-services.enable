@@ -1,4 +1,6 @@
 tailscaled.service
+# Wanted by tailscaled; skipped until /etc/credstore/tailscale.authkey exists.
+tailscale-enroll.service
 chronyd.service
 # Skipped by its service's conditions until /etc/restic-backup/ is set up.
 restic-backup.timer

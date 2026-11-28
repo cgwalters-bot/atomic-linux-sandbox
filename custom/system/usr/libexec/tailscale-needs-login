@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+# ExecCondition for the Tailscale enrolment units: exits 0 only when
+# tailscaled has never been logged in, so nothing re-enrols a node that is
+# logged in, or logged in but stopped with `tailscale down`. Waits up to 30
+# seconds for tailscaled to leave NoState after it starts.
+
+set -euo pipefail
+
+for _ in $(seq 1 30); do
+    state=$(tailscale status --json 2>/dev/null | jq -r '.BackendState // empty' || true)
+    case "${state}" in
+    NeedsLogin) exit 0 ;;
+    NoState | "") sleep 1 ;;
+    *) exit 1 ;;
+    esac
+done
+echo "tailscaled did not report a login state within 30 seconds" >&2
+exit 1

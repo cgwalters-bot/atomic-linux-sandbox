@@ -1,0 +1,21 @@
+[Unit]
+Description=Enrol in Tailscale with an auth key credential
+Documentation=https://tailscale.com/kb/1085/auth-keys
+# Inert until the owner provides a key: /etc/credstore/tailscale.authkey,
+# root-owned and mode 0600. Without it, tailscale-login.service prompts on
+# the desktop instead.
+ConditionPathExists=/etc/credstore/tailscale.authkey
+# Started with tailscaled, so disabling tailscaled turns this off too, and
+# boot never waits for it.
+PartOf=tailscaled.service
+After=tailscaled.service
+
+[Service]
+Type=oneshot
+LoadCredential=tailscale.authkey
+ExecCondition=/usr/bin/bash /usr/libexec/tailscale-needs-login
+ExecStart=/usr/bin/tailscale up --auth-key=file:%d/tailscale.authkey
+TimeoutStartSec=2min
+
+[Install]
+WantedBy=tailscaled.service

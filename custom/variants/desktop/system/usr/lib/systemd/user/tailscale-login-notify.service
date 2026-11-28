@@ -1,0 +1,14 @@
+[Unit]
+Description=Show the Tailscale login URL
+PartOf=graphical-session.target
+After=graphical-session.target
+# Not the GDM greeter or initial-setup sessions.
+ConditionUser=!@system
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/bin/bash /usr/libexec/tailscale-needs-login
+ExecStart=/usr/bin/bash /usr/libexec/tailscale-login-notify
+
+[Install]
+WantedBy=graphical-session.target
