@@ -190,6 +190,10 @@ jobs:
         if: matrix.suite == 'smoke'
         run: just ephemeral-smoke "${DEFAULT_TAG}"
 
+      - name: Tailscale login VM test
+        if: matrix.suite == 'smoke'
+        run: just tailscale-login-test "${DEFAULT_TAG}"
+
       # The install reads the image through virtiofsd under the libvirt
       # session daemon this shell starts, and fails with "Too many open
       # files" at the runner's default limit.

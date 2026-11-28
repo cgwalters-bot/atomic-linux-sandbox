@@ -1,4 +1,5 @@
-# Host services. tailscaled is enabled; login, tags and keys stay manual.
+# Host services. tailscaled is enabled; tailscale-enroll.service logs in
+# from a credential if one is provided, tags stay manual.
 tailscale
 toolbox
 chrony

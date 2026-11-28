@@ -27,10 +27,18 @@ The shared base, in both variants:
   launcher with host maintenance commands, and example Brewfiles.
   `@projectbluefin/common` is in the build context but not overlaid.
 - `tmux` and `gum` (used by the ujust recipes); `podman.socket` enabled.
-- Host services: `tailscaled` enabled but not logged in (`tailscale up`, tags
-  and keys are left to the machine's owner), toolbox, chronyd, and `git`,
-  `just`, `jq` and `curl`. No Node.js. `restic-backup.timer` runs a daily
-  `restic backup` once both `/etc/restic-backup/env` (an `EnvironmentFile`
+- Host services: `tailscaled` enabled but not logged in, with no key or tags
+  shipped. On a node that has never logged in, `tailscale-enroll.service`
+  runs `tailscale up` with an auth key from the systemd credential
+  `/etc/credstore/tailscale.authkey` (root-owned, mode 0600) and is skipped
+  without it. Without the key the desktop variant's `tailscale-login.service`
+  runs `tailscale login` instead, and a user unit shows the login URL as a
+  desktop notification; whoever opens that URL first chooses the tailnet.
+  The server variant waits for a manual `tailscale up`. Both units start
+  with `tailscaled`, so `systemctl disable tailscaled` turns them off too;
+  `systemctl mask tailscale-login.service` keeps only the prompt off. Also
+  toolbox, chronyd, and `git`, `just`, `jq` and `curl`. No Node.js.
+  `restic-backup.timer` runs a daily `restic backup` once both `/etc/restic-backup/env` (an `EnvironmentFile`
   with `RESTIC_REPOSITORY`, `RESTIC_PASSWORD_FILE` and any backend
   credentials) and `/etc/restic-backup/paths` (one path per line) exist;
   until then it does nothing. It uses `--one-file-system`, so list each
@@ -174,6 +182,7 @@ trust bootstrap are validated. Configuration hooks:
 | `/etc/systemd/system/runner.slice.d/*.conf` | Runner memory and CPU limits; see [Runner slice](#runner-slice) |
 | `/etc/modules-load.d/`, `/etc/modprobe.d/` | Hardware modules and options, e.g. `kvm_intel nested=1` |
 | `/etc/ssh/sshd_config.d/` | sshd settings; a file sorting before `40-atomic-linux.conf` overrides the key-only defaults |
+| `/etc/credstore/tailscale.authkey` | A Tailscale auth key for `tailscale-enroll.service`; place it on the host, never in an image layer |
 
 A derived image that installs packages should run `dnf5 clean all` (or reuse
 this repository's `build/clean-stage.sh` pattern) so its own

@@ -1,0 +1,17 @@
+[Unit]
+Description=Wait for an interactive Tailscale login
+Documentation=https://tailscale.com/kb/1080/cli#login
+# tailscale-enroll.service handles nodes given an auth key.
+ConditionPathExists=!/etc/credstore/tailscale.authkey
+# Started with tailscaled, so disabling tailscaled turns this off too.
+PartOf=tailscaled.service
+After=tailscaled.service
+
+[Service]
+# Active until someone opens the AuthURL that `tailscale status --json`
+# reports and logs in; tailscale-login-notify shows it to the desktop user.
+ExecCondition=/usr/bin/bash /usr/libexec/tailscale-needs-login
+ExecStart=/usr/bin/tailscale login
+
+[Install]
+WantedBy=tailscaled.service

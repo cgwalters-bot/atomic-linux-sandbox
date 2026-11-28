@@ -24,5 +24,9 @@ desktop) target=graphical.target ;;
 esac
 
 apply_drop_ins "/ctx/custom/variants/${VARIANT}"
+if [[ "${VARIANT}" == desktop ]]; then
+	# A user unit, so the .enable lists cannot carry it.
+	systemctl --global enable tailscale-login-notify.service
+fi
 write_ttm_kargs ""
 systemctl set-default "${target}"

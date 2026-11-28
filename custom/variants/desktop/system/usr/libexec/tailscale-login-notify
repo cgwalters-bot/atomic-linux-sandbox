@@ -1,0 +1,15 @@
+#!/usr/bin/bash
+# Run by the tailscale-login-notify user unit: waits up to two minutes for
+# tailscale-login.service's AuthURL and shows it in a desktop notification.
+
+set -euo pipefail
+
+for _ in $(seq 1 60); do
+    url=$(tailscale status --json 2>/dev/null | jq -r '.AuthURL // empty' || true)
+    if [[ -n "${url}" ]]; then
+        exec notify-send --app-name=Tailscale --urgency=critical "Log in to Tailscale" "Open ${url} to add this machine to a tailnet."
+    fi
+    sleep 2
+done
+echo "no Tailscale AuthURL within two minutes" >&2
+exit 1

@@ -16,6 +16,8 @@ polkit
 ptyxis
 xdg-desktop-portal-gnome
 xdg-user-dirs-gtk
+# notify-send, for the Tailscale login prompt (tailscale-login-notify).
+libnotify
 # What a Silverblue desktop following this image already relies on; the
 # build installs without weak deps, so none of it arrives by itself.
 # tests/image/variant.sh checks these stay installed.
