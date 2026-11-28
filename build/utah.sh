@@ -15,8 +15,10 @@ readonly SYSTEM_PATHS=(
 	etc/ssh/sshd_config.d
 	usr/lib/bootc/install
 	usr/lib/k3s-host
+	usr/lib/systemd/system/k3s-dns-forward.service
 	usr/lib/systemd/system/k3s-preflight.service
 	usr/lib/systemd/system/k3s.service
+	usr/libexec/atomic-linux/k3s-dns-forward
 	usr/libexec/k3s-preflight
 	usr/libexec/k3s-validate
 )

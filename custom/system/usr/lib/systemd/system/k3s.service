@@ -3,7 +3,9 @@ Description=Lightweight Kubernetes
 Documentation=https://k3s.io
 Requires=firewalld.service k3s-preflight.service
 BindsTo=firewalld.service
-After=network-online.target firewalld.service k3s-preflight.service
+# Wants, not Requires: a failed DNS render must not keep k3s down.
+Wants=k3s-dns-forward.service
+After=network-online.target firewalld.service k3s-preflight.service k3s-dns-forward.service
 
 [Service]
 Type=notify

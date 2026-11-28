@@ -1,7 +1,8 @@
 #!/usr/bin/bash
 # Bounded acceptance check for the image's k3s host setup, run as root on a
-# test VM with k3s enabled. It restarts firewalld and k3s and runs two short
-# pods, so do not run it on a production node.
+# test VM with k3s enabled. It restarts firewalld and k3s, runs three short
+# pods and adds a dummy link with a DNS responder on 192.0.2.53, so do not
+# run it on a production node.
 #
 # Optional thresholds for images that configure kubelet reservations:
 #   K3S_VALIDATE_MIN_RESERVED_CPU_MILLI, K3S_VALIDATE_MIN_RESERVED_MEMORY_GIB
@@ -122,33 +123,118 @@ cleanup_pod() {
     k3s kubectl delete pod "$1" --ignore-not-found --wait=true --timeout=90s >/dev/null 2>&1 || true
 }
 
+# Waits up to $2 two-second polls for pod $1 to succeed.
+wait_for_pod_success() {
+    for attempt in $(seq 1 "$2"); do
+        phase=$(k3s kubectl get "pod/$1" -o jsonpath='{.status.phase}')
+        if test "${phase}" = Succeeded; then
+            return 0
+        fi
+        if test "${phase}" = Failed; then
+            k3s kubectl logs "$1" >&2 || true
+            return 1
+        fi
+        test "${attempt}" -lt "$2" || return 1
+        sleep 2
+    done
+}
+
+busybox='docker.io/library/busybox@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0'
 network_pod='k3s-network-check'
 resource_pod='k3s-resource-probe'
+dns_pod='k3s-dns-probe'
+# A dummy link with a per-link DNS domain, served by a one-answer responder.
+dns_link='k3sdnsprobe'
+dns_server='192.0.2.53'
+dns_name='probe.k3s-dns-probe.test'
+dns_answer='192.0.2.1'
+dns_responder=''
 cleanup_probes() {
     cleanup_pod "${network_pod}"
     cleanup_pod "${resource_pod}"
+    cleanup_pod "${dns_pod}"
+    if test -n "${dns_responder}"; then
+        kill "${dns_responder}" 2>/dev/null || true
+    fi
+    if ip link show "${dns_link}" >/dev/null 2>&1; then
+        ip link delete "${dns_link}" || true
+        # Re-render with the host's own setting, dropping the probe's forward.
+        systemctl start k3s-dns-forward.service || true
+    fi
 }
 trap cleanup_probes EXIT
 cleanup_probes
 
-k3s kubectl run "${network_pod}" --restart=Never --image=docker.io/library/busybox@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0 -- \
+k3s kubectl run "${network_pod}" --restart=Never --image="${busybox}" -- \
     sh -ceu 'nslookup kubernetes.default.svc.cluster.local && wget -q --spider https://example.com'
-for attempt in $(seq 1 90); do
-    phase=$(k3s kubectl get "pod/${network_pod}" -o jsonpath='{.status.phase}')
-    if test "${phase}" = Succeeded; then
-        break
-    fi
-    if test "${phase}" = Failed; then
-        k3s kubectl logs "${network_pod}" >&2 || true
-        exit 1
-    fi
-    test "${attempt}" -lt 90 || exit 1
-    sleep 2
-done
+wait_for_pod_success "${network_pod}" 90
 k3s kubectl logs "${network_pod}" >/dev/null
 cleanup_pod "${network_pod}"
 
-k3s kubectl run "${resource_pod}" --restart=Never --image=docker.io/library/busybox@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0 -- \
+# With K3S_DNS_FORWARD_PER_LINK=1, a pod resolves a per-link domain the same
+# way as the host.
+ip link add "${dns_link}" type dummy
+# Keep NetworkManager from taking over the link's DNS settings.
+nmcli device set "${dns_link}" managed no 2>/dev/null || true
+ip address add "${dns_server}/32" dev "${dns_link}"
+ip link set "${dns_link}" up
+python3 -c '
+import socket
+import sys
+
+# Answers A for the probe name only, NXDOMAIN for any other name.
+A = b"\x00\x01"
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.bind((sys.argv[1], 53))
+name = b"".join(bytes([len(label)]) + label.encode() for label in sys.argv[2].split(".")) + b"\0"
+address = socket.inet_aton(sys.argv[3])
+while True:
+    query, peer = sock.recvfrom(512)
+    try:
+        end = query.index(0, 12) + 5
+    except ValueError:
+        continue
+    qtype = query[end - 4:end - 2]
+    known = query[12:end - 4].lower() == name
+    flags = b"\x81\x80" if known else b"\x81\x83"
+    answers = b"\x00\x01" if known and qtype == A else b"\x00\x00"
+    reply = query[:2] + flags + b"\x00\x01" + answers + b"\x00\x00\x00\x00" + query[12:end]
+    if answers != b"\x00\x00":
+        reply += b"\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x1e\x00\x04" + address
+    sock.sendto(reply, peer)
+' "${dns_server}" "${dns_name}" "${dns_answer}" &
+dns_responder=$!
+resolvectl dns "${dns_link}" "${dns_server}"
+resolvectl domain "${dns_link}" "~${dns_name#*.}"
+resolvectl default-route "${dns_link}" false
+for attempt in $(seq 1 15); do
+    if resolvectl query --cache=no "${dns_name}" 2>/dev/null | grep -Fq "${dns_answer}"; then
+        break
+    fi
+    test "${attempt}" -lt 15 || { printf 'host does not resolve %s through %s\n' "${dns_name}" "${dns_link}" >&2; exit 1; }
+    sleep 1
+done
+K3S_DNS_FORWARD_PER_LINK=1 python3 -I /usr/libexec/atomic-linux/k3s-dns-forward
+# kubelet's ConfigMap sync and CoreDNS's reload each take up to a minute or so.
+# shellcheck disable=SC2016 # expanded by the pod's shell
+k3s kubectl run "${dns_pod}" --restart=Never --image="${busybox}" -- \
+    sh -cu 'for i in $(seq 1 60); do nslookup "$1." | grep -Fq "$2" && exit 0; sleep 3; done; nslookup "$1."; exit 1' \
+    sh "${dns_name}" "${dns_answer}"
+wait_for_pod_success "${dns_pod}" 120
+cleanup_probes
+dns_responder=''
+# Off again (unless the host enables it), the probe's forward must leave
+# coredns-custom, since k3s does not delete a removed manifest's objects.
+for attempt in $(seq 1 30); do
+    if data=$(k3s kubectl -n kube-system get configmap coredns-custom -o jsonpath='{.data}') &&
+        ! grep -Fq "${dns_name#*.}" <<<"${data}"; then
+        break
+    fi
+    test "${attempt}" -lt 30 || { printf 'coredns-custom still forwards %s\n' "${dns_name#*.}" >&2; exit 1; }
+    sleep 2
+done
+
+k3s kubectl run "${resource_pod}" --restart=Never --image="${busybox}" -- \
     sh -ceu 'trap "exit 0" TERM INT; sleep 300'
 container_id=''
 for attempt in $(seq 1 90); do
