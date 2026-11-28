@@ -1,0 +1,84 @@
+# Applied by checks.sh in the k3s-ci namespace, which it creates, of a
+# disposable test VM. Images are pinned by digest: busybox as k3s-validate
+# pins it, Forgejo v17.0.1 (rootless) and podman v5 as of November 2026.
+# A user-namespaced pod: its /proc/self/uid_map must not be the identity.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: userns
+  namespace: k3s-ci
+spec:
+  hostUsers: false
+  restartPolicy: Never
+  containers:
+    - name: userns
+      image: docker.io/library/busybox@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0
+      command: [cat, /proc/self/uid_map]
+---
+# The runner job's shape: rootless podman as an unprivileged user in a
+# user-namespaced pod, confined as container_engine_t rather than spc_t.
+# vfs storage needs no /dev/fuse; the image's containers.conf binds /proc
+# rather than mounting a new one.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: podman
+  namespace: k3s-ci
+spec:
+  hostUsers: false
+  restartPolicy: Never
+  securityContext:
+    runAsUser: 1000
+    runAsGroup: 1000
+    seLinuxOptions:
+      type: container_engine_t
+  containers:
+    - name: podman
+      image: quay.io/podman/stable@sha256:f7a17ef911a2b9b866ada8a9426a07e29a6e4f8109ef8c0e0b7010c2541b4e49
+      env:
+        - name: HOME
+          value: /home/podman
+      command:
+        - sh
+        - -ceu
+        - |
+          echo "label: $(tr -d '\0' < /proc/self/attr/current)"
+          podman --storage-driver vfs run --rm --network none \
+            docker.io/library/busybox@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0 \
+            sh -c 'echo nested uid_map; cat /proc/self/uid_map'
+---
+# A disposable Forgejo; checks.sh makes its admin and token at run time.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: forgejo
+  namespace: k3s-ci
+  labels:
+    app: forgejo
+spec:
+  containers:
+    - name: forgejo
+      image: data.forgejo.org/forgejo/forgejo@sha256:5ef02fbcf22beef56b8c844952ffad58cfe177b6f98e46e6abb5df90b88dc8d3
+      env:
+        - name: FORGEJO__security__INSTALL_LOCK
+          value: "true"
+        - name: FORGEJO__server__ROOT_URL
+          value: http://forgejo.k3s-ci.svc.cluster.local:3000/
+      ports:
+        - containerPort: 3000
+      readinessProbe:
+        httpGet:
+          path: /api/healthz
+          port: 3000
+        periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: forgejo
+  namespace: k3s-ci
+spec:
+  selector:
+    app: forgejo
+  ports:
+    - port: 3000

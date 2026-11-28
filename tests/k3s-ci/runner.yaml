@@ -1,0 +1,23 @@
+# forgejo-runner v13.2.1 in one-job mode, in a user-namespaced pod: it takes
+# one job and exits. Its `host` label runs the job in this container. The
+# runner-config secret holds the registration checks.sh made.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: runner
+  namespace: k3s-ci
+spec:
+  hostUsers: false
+  restartPolicy: Never
+  containers:
+    - name: runner
+      image: data.forgejo.org/forgejo/runner@sha256:568cea8c15ddc01fc8f330124892f572af7db37fa28344a2c1914405793bf61d
+      command: [forgejo-runner, one-job, --wait, -c, /etc/runner/runner.yml]
+      volumeMounts:
+        - name: config
+          mountPath: /etc/runner
+          readOnly: true
+  volumes:
+    - name: config
+      secret:
+        secretName: runner-config
