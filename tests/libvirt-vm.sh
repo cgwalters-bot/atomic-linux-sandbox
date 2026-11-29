@@ -5,7 +5,8 @@
 
 BCVK="${BCVK:-bcvk}"
 BCVK_CONNECTION="${BCVK_CONNECTION:-qemu:///session}"
-# `bcvk libvirt run --firmware` for vm_install and the to-existing-root test,
+# `bcvk libvirt run --firmware` for vm_install and the to-existing-root and
+# tpm2-luks tests,
 # e.g. uefi-insecure; empty keeps bcvk's default, UEFI with Secure Boot.
 BCVK_FIRMWARE="${BCVK_FIRMWARE:-}"
 PODMAN="${PODMAN:-podman}"

@@ -403,8 +403,8 @@ Utah does not boot with Secure Boot on, in a VM or on hardware: its kernel
 (`7.3.3-200.1.utah1` at the tag pinned in `Containerfile.utah`) is signed with
 Red Hat's test certificate, so the Fedora shim it ships refuses it with "bad
 shim signature" after GRUB's menu. `BCVK_FIRMWARE=uefi-insecure` turns Secure
-Boot off for `k3s-vm-create`, `composefs-vm-test` and
-`to-existing-root-vm-test`, as the Utah VM jobs do; the other VM recipes
+Boot off for `k3s-vm-create`, `composefs-vm-test`,
+`to-existing-root-vm-test` and `tpm2-luks-vm-test`, as the Utah VM jobs do; the other VM recipes
 ignore it.
 
 Status: it builds and passes `bootc container lint` (November 2026). CI's
