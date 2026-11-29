@@ -5,6 +5,9 @@
 # enabled btrfs extents. This reports whether the installed root has such
 # files, then reads parts of each, and of a compressed verity file it makes
 # under /var, from disk and looks for fs-verity errors in the kernel log.
+# As chattr +c alone may leave a file uncompressed, it also writes one on a
+# scratch loop-mounted btrfs with compress-force=zstd, counts its compressed
+# extents and reads it the same way.
 # Exits 1 if a read fails, differs or the kernel logs an fs-verity error.
 
 set -euo pipefail
@@ -15,6 +18,10 @@ readonly MAX_OBJECTS=20
 # Partial reads per file, each after a page cache drop.
 readonly MAX_READS=32
 readonly WORK=/var/tmp/atomic-linux-verity-check
+# Sparse image for the compress-force filesystem, and its mount point.
+readonly FORCED=/var/tmp/atomic-linux-verity-forced
+# mkfs.btrfs mixes data and metadata below 1 GiB; stay above it.
+readonly FORCED_SIZE=2G
 # struct fsverity_enable_arg: version 1, SHA-256, 4 KiB blocks, no salt.
 readonly ENABLE_VERITY='import fcntl, os, struct, sys
 fd = os.open(sys.argv[1], os.O_RDONLY)
@@ -72,13 +79,10 @@ if [[ "$(findmnt -no FSTYPE --target /var)" != btrfs ]]; then
 	echo "synthetic: skipped, /var is not btrfs"
 else
 	rm -rf "${WORK}"
-	mkdir -p "${WORK}"
-	seq 1 2000000 >"${WORK}/ref"
-	: >"${WORK}/test"
-	chattr +c "${WORK}/test"
-	cat "${WORK}/ref" >"${WORK}/test"
-	sync
-	if ! compressed "${WORK}/test"; then
+	if ! { mkdir -p "${WORK}" && seq 1 2000000 >"${WORK}/ref" && : >"${WORK}/test" &&
+		chattr +c "${WORK}/test" && cat "${WORK}/ref" >"${WORK}/test" && sync; }; then
+		echo "synthetic: skipped, could not write ${WORK}/test"
+	elif ! compressed "${WORK}/test"; then
 		echo "synthetic: skipped, btrfs did not compress ${WORK}/test"
 	elif ! python3 -c "${ENABLE_VERITY}" "${WORK}/test"; then
 		echo "synthetic: skipped, could not enable fs-verity on ${WORK}/test"
@@ -91,7 +95,35 @@ else
 	rm -rf "${WORK}"
 fi
 
-errors=$(journalctl -k --no-pager -o cat --since "@${since}" | grep -i verity || true)
+# compress-force skips btrfs's compressibility heuristic, so extents are
+# compressed wherever that saves space; filefrag counts them before the reads.
+trap 'umount -q "${FORCED}/mnt" 2>/dev/null; rm -rf "${FORCED}"' EXIT
+rm -rf "${FORCED}"
+if ! { mkdir -p "${FORCED}/mnt" && truncate -s "${FORCED_SIZE}" "${FORCED}/img" && mkfs.btrfs -q "${FORCED}/img" &&
+	mount -o loop,compress-force=zstd "${FORCED}/img" "${FORCED}/mnt" &&
+	seq 1 2000000 >"${FORCED}/ref" && cat "${FORCED}/ref" >"${FORCED}/mnt/test" && sync; }; then
+	echo "forced: skipped, could not write a file on a compress-force btrfs"
+else
+	layout=$(filefrag -v "${FORCED}/mnt/test" || true)
+	extents=$(grep -cE '^ *[0-9]+:' <<<"${layout}" || true)
+	encoded=$(grep -c encoded <<<"${layout}" || true)
+	echo "forced: ${encoded} of ${extents} extents compressed"
+	if ((encoded == 0)); then
+		echo "forced: skipped, btrfs did not compress ${FORCED}/mnt/test"
+	elif ! python3 -c "${ENABLE_VERITY}" "${FORCED}/mnt/test" || ! sync; then
+		echo "forced: skipped, could not enable fs-verity on ${FORCED}/mnt/test"
+	else
+		partial_reads "${FORCED}/mnt/test" "${FORCED}/ref" || failed=1
+		echo 3 >/proc/sys/vm/drop_caches
+		cmp -s "${FORCED}/mnt/test" "${FORCED}/ref" || { echo "FAIL: full read of ${FORCED}/mnt/test failed or differs"; failed=1; }
+		echo "forced: read a compressed fs-verity file"
+	fi
+fi
+
+# The first verity file on the fresh forced filesystem makes btrfs log
+# "setting compat-ro feature flag for VERITY", which is not an error.
+errors=$(journalctl -k --no-pager -o cat --since "@${since}" | grep -i verity |
+	grep -v 'compat-ro feature flag for VERITY' || true)
 if [[ -n "${errors}" ]]; then
 	printf 'FAIL: fs-verity messages in the kernel log:\n%s\n' "${errors}"
 	failed=1

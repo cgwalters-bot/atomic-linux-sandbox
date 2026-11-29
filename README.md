@@ -250,7 +250,8 @@ deployments' kernels, which a systemd-boot default would need.
 `composefs-vm-test` also reports, with a warning rather than a failure,
 whether the installed root has compressed fs-verity files and whether
 partial reads of such files fail on the image's kernel, a btrfs bug fixed in
-Linux 7.4 (`tests/btrfs-verity-check.sh`).
+Linux 7.4. It reads installed objects, a file under `/var` and one on a
+scratch `compress-force` btrfs (`tests/btrfs-verity-check.sh`).
 
 **Moving from ostree.** An existing ostree host, including one installed
 from an earlier ostree build of this image, must not `bootc switch` or
