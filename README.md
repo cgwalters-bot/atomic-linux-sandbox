@@ -206,7 +206,8 @@ trust bootstrap are validated. Configuration hooks:
 | `/etc/systemd/system/runner.slice.d/*.conf` | Runner memory and CPU limits; see [Runner slice](#runner-slice) |
 | `/etc/modules-load.d/`, `/etc/modprobe.d/` | Hardware modules and options, e.g. `kvm_intel nested=1` |
 | `/etc/ssh/sshd_config.d/` | sshd settings; a file sorting before `40-atomic-linux.conf` overrides the key-only defaults |
-| `/etc/credstore/tailscale.authkey` | A Tailscale auth key for `tailscale-enroll.service`; place it on the host, never in an image layer |
+| `/etc/credstore/tailscale.authkey` | A Tailscale auth key or OAuth client secret (`tskey-client-...?ephemeral=false&preauthorized=true`) for `tailscale-enroll.service`; place it on the host, never in an image layer |
+| `/usr/share/atomic-linux/tailscale/<hostname>.env` | `TS_UP_ARGS` for that host's `tailscale-enroll.service`, e.g. `--advertise-tags=tag:server`, which an OAuth client secret needs; never the key, as the arguments pass verbatim. `<hostname>` is the full hostname when systemd loaded its units, normally `/etc/hostname` |
 | `k3s-credential@NAME.service`, `/etc/credstore/NAME` | Enable per credential to create the Kubernetes Secret `NAME`; the credential stays on the host, never in an image layer |
 
 A derived image that installs packages should run `dnf5 clean all` (or reuse
