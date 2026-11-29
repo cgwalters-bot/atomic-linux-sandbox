@@ -178,13 +178,14 @@ ephemeral-smoke tag=DEFAULT_TAG:
     script=$(base64 -w0 tests/ephemeral-smoke.sh)
     {{ BCVK }} ephemeral run-ssh "{{ local_image }}:{{ tag }}" -- "echo ${script} | base64 -d | sudo env EXPECT_IMAGE_NAME={{ IMAGE_NAME }} EXPECT_TAG={{ tag }} EXPECT_VARIANT={{ VARIANT }} bash"
 
-# Stateless desktop boot without a Tailscale credential: enroll skipped, login waiting with an AuthURL.
+# Stateless desktop boot without a Tailscale credential: enroll skipped, login waiting with an AuthURL; then, with a stub tailscale, enroll passes TS_UP_ARGS and keeps the key out of argv and the journal.
 [group('Virtual Machine')]
 tailscale-login-test tag=DEFAULT_TAG:
     #!/usr/bin/env bash
     set -euo pipefail
-    script=$(base64 -w0 tests/tailscale-login.sh)
-    {{ BCVK }} ephemeral run-ssh "{{ local_image }}:{{ tag }}" -- "echo ${script} | base64 -d | sudo bash"
+    login=$(base64 -w0 tests/tailscale-login.sh)
+    enroll=$(base64 -w0 tests/tailscale-enroll.sh)
+    {{ BCVK }} ephemeral run-ssh "{{ local_image }}:{{ tag }}" -- "echo ${login} | base64 -d | sudo bash && echo ${enroll} | base64 -d | sudo bash"
 
 # Write a reusable QCOW2 disk from containers-storage.
 [group('Virtual Machine')]

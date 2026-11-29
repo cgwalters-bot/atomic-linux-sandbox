@@ -13,8 +13,12 @@ After=tailscaled.service
 [Service]
 Type=oneshot
 LoadCredential=tailscale.authkey
+# Optional per-host `tailscale up` arguments from a derived image, e.g.
+# TS_UP_ARGS=--advertise-tags=tag:server, which an OAuth client secret
+# needs. The key itself only ever passes as a file, never in TS_UP_ARGS.
+EnvironmentFile=-/usr/share/atomic-linux/tailscale/%H.env
 ExecCondition=/usr/bin/bash /usr/libexec/tailscale-needs-login
-ExecStart=/usr/bin/tailscale up --auth-key=file:%d/tailscale.authkey
+ExecStart=/usr/bin/tailscale up --auth-key=file:%d/tailscale.authkey $TS_UP_ARGS
 TimeoutStartSec=2min
 
 [Install]
