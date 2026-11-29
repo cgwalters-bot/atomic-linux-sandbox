@@ -95,6 +95,17 @@ The shared base, in both variants:
   `systemctl start k3s-dns-forward.service` again after the host's network
   or VPN changes, pods keep querying the old servers, which on another
   network may be different hosts.
+- `k3s-credential@NAME.service`, once enabled (`systemctl enable
+  k3s-credential@NAME.service`, which k3s then pulls in), turns the systemd
+  credential `/etc/credstore/NAME` (root-owned, mode 0600) into the Secret
+  `NAME` with the single key `NAME`, so NAME must be a valid Secret name
+  (lowercase letters, digits, `-` and `.`), in the namespace named by
+  `K3S_CREDENTIAL_NAMESPACE` in a drop-in for that instance (default
+  `default`; the namespace must exist). The value reaches kubectl on stdin
+  only. It does nothing without the file and never replaces an existing
+  Secret, so to rotate, replace the file, run `k3s kubectl -n NAMESPACE delete
+  secret NAME` and `systemctl start k3s-credential@NAME.service`, then
+  restart the pods that read the Secret as environment variables.
 - `runner.slice`, a memory- and CPU-capped slice for CI runners and job
   VMs, unused until a unit opts in; see
   [Runner slice](#runner-slice).
@@ -196,6 +207,7 @@ trust bootstrap are validated. Configuration hooks:
 | `/etc/modules-load.d/`, `/etc/modprobe.d/` | Hardware modules and options, e.g. `kvm_intel nested=1` |
 | `/etc/ssh/sshd_config.d/` | sshd settings; a file sorting before `40-atomic-linux.conf` overrides the key-only defaults |
 | `/etc/credstore/tailscale.authkey` | A Tailscale auth key for `tailscale-enroll.service`; place it on the host, never in an image layer |
+| `k3s-credential@NAME.service`, `/etc/credstore/NAME` | Enable per credential to create the Kubernetes Secret `NAME`; the credential stays on the host, never in an image layer |
 
 A derived image that installs packages should run `dnf5 clean all` (or reuse
 this repository's `build/clean-stage.sh` pattern) so its own
