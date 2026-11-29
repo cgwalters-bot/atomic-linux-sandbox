@@ -116,7 +116,9 @@ jobs:
   # installs it (`just composefs-vm-test`) and checks that the composefs
   # backend is booted and that upgrade, switch and rollback work;
   # vm-to-existing-root moves a LUKS2+btrfs ostree host onto it
-  # (`just to-existing-root-vm-test`). KubeVirt (nested KVM inside that VM)
+  # (`just to-existing-root-vm-test`); vm-tpm2-luks installs it to a LUKS2
+  # root unlocked by the VM's swtpm and reboots unattended
+  # (`just tpm2-luks-vm-test`). KubeVirt (nested KVM inside that VM)
   # is not run here.
   vm:
     name: vm-${{ matrix.suite }}
@@ -128,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [smoke, k3s, lifecycle, to-existing-root]
+        suite: [smoke, k3s, lifecycle, to-existing-root, tpm2-luks]
     env:
       # renovate: datasource=github-releases depName=bootc-dev/bcvk
       BCVK_VERSION: 0.21.0
@@ -219,6 +221,13 @@ jobs:
           set -euo pipefail
           sudo prlimit --pid "$$" --nofile=524288:524288
           just to-existing-root-vm-test "${DEFAULT_TAG}"
+
+      - name: Install to a TPM2-unlocked LUKS2 root and boot unattended
+        if: matrix.suite == 'tpm2-luks'
+        run: |
+          set -euo pipefail
+          sudo prlimit --pid "$$" --nofile=524288:524288
+          just tpm2-luks-vm-test "${DEFAULT_TAG}"
 
   # "The host runs k3s, and k3s runs CI jobs" on the image job's archive
   # (`just k3s-ci-vm-test`): a disposable Forgejo and forgejo-runner, both
@@ -351,7 +360,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [smoke, k3s, lifecycle, to-existing-root]
+        suite: [smoke, k3s, lifecycle, to-existing-root, tpm2-luks]
     env:
       # renovate: datasource=github-releases depName=bootc-dev/bcvk
       BCVK_VERSION: 0.21.0
@@ -441,6 +450,13 @@ jobs:
           set -euo pipefail
           sudo prlimit --pid "$$" --nofile=524288:524288
           just to-existing-root-vm-test "${UTAH_TAG}"
+
+      - name: Install to a TPM2-unlocked LUKS2 root and boot unattended
+        if: matrix.suite == 'tpm2-luks'
+        run: |
+          set -euo pipefail
+          sudo prlimit --pid "$$" --nofile=524288:524288
+          just tpm2-luks-vm-test "${UTAH_TAG}"
 
   # Moves the version tag and `stable` to the digest the VM jobs tested, by
   # retagging it in the registry: nothing is rebuilt or re-uploaded. A

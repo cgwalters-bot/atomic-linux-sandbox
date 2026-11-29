@@ -234,6 +234,11 @@ composefs-vm-test tag=DEFAULT_TAG:
 to-existing-root-vm-test tag=DEFAULT_TAG:
     bash tests/to-existing-root-vm-test.sh "{{ local_image }}:{{ tag }}"
 
+# Install to a TPM2-unlocked LUKS2 root in a disposable VM; both boots must be unattended.
+[group('Virtual Machine')]
+tpm2-luks-vm-test tag=DEFAULT_TAG:
+    bash tests/tpm2-luks-vm-test.sh "{{ local_image }}:{{ tag }}"
+
 # k3s running a Forgejo Actions job end to end in a disposable VM; also reports nested KVM.
 [group('Virtual Machine')]
 k3s-ci-vm-test tag=DEFAULT_TAG:

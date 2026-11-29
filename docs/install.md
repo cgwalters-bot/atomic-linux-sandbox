@@ -180,8 +180,7 @@ After the first boot, as root, enroll a recovery key and keep it off the
 machine, then optionally rebind the TPM key to the Secure Boot state
 (PCR 7). That PCR usually stays the same across kernel and bootloader
 updates but changes when the firmware's Secure Boot database is updated;
-you then type the recovery key at the console once and repeat the
-`--tpm2-pcrs=7` command.
+you then unlock once with the recovery key and reseal, as described below.
 
 ```sh
 dev=/dev/disk/by-uuid/$(sed -n 's/.*luks\.uuid=\([^ ]*\).*/\1/p' /proc/cmdline)
@@ -197,6 +196,26 @@ replace `luks.options=tpm2-device=auto,headless=true` with
 `luks.options=tpm2-device=auto` on the `options` line, then remount `/boot`
 read-only. Leave the other options intact. Bootc takes the booted entry's
 arguments as the starting point for upgrades.
+
+The recovery key is enrolled as an ordinary passphrase keyslot,
+independent of the TPM; `systemd-cryptenroll` prints it once and does not
+store it. With `headless=true` kept, a failed TPM unlock never asks for it:
+the boot waits for the root device until it times out. To use the key,
+open the GRUB menu (hold Esc or Shift during boot if it is hidden), edit
+the entry (`e`) and delete `,headless=true` for that one boot, so the
+console prompts for it, or open the volume from live media with
+`cryptsetup open`. Once booted, reseal the TPM key to the current PCR 7,
+typing the recovery key when asked, since the TPM no longer unseals the
+old one:
+
+```sh
+systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7 "$dev"
+```
+
+`just tpm2-luks-vm-test` runs a `--block-setup tpm2-luks` install and the
+two enrollment commands above in a VM with an emulated TPM (swtpm), checks
+that the recovery key opens the volume and that both boots unlock with no
+console input. It does not boot with the recovery key.
 
 ### Separate data volume
 
@@ -251,9 +270,10 @@ database update, and recreate users with their old UID and GID, as in
 ### Rehearsing with bcvk
 
 bcvk's `to-disk` has no `--block-setup` option and its VM has no TPM, so it
-cannot exercise `tpm2-luks`. It can rehearse the partition layout and the
-image's install configuration in a disk image (not yet run with this
-image):
+cannot exercise `tpm2-luks`; `just tpm2-luks-vm-test` runs the installer
+inside a `bcvk libvirt` VM, which has one, instead. `bcvk to-disk` can
+rehearse the partition layout and the image's install configuration in a
+disk image (not yet run with this image):
 
 ```sh
 bcvk to-disk --disk-size 20G --root-size 10G IMAGE /var/tmp/layout.img
