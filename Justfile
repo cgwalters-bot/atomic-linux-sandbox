@@ -245,6 +245,11 @@ tpm2-luks-vm-test tag=DEFAULT_TAG:
 k3s-ci-vm-test tag=DEFAULT_TAG:
     bash tests/k3s-ci-vm-test.sh "{{ local_image }}:{{ tag }}"
 
+# Opt-in watchdog armed (emulated i6300esb) and a panic reboot in a disposable VM.
+[group('Virtual Machine')]
+watchdog-vm-test tag=DEFAULT_TAG:
+    bash tests/watchdog-vm-test.sh "{{ local_image }}:{{ tag }}"
+
 # Install a transient-/etc build in a disposable VM; report what writes /etc.
 [group('Virtual Machine')]
 transient-etc-vm-test tag="transient-etc" report="output/transient-etc-report.md":
