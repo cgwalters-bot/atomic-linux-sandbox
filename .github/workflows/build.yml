@@ -118,8 +118,10 @@ jobs:
   # vm-to-existing-root moves a LUKS2+btrfs ostree host onto it
   # (`just to-existing-root-vm-test`); vm-tpm2-luks installs it to a LUKS2
   # root unlocked by the VM's swtpm and reboots unattended
-  # (`just tpm2-luks-vm-test`). KubeVirt (nested KVM inside that VM)
-  # is not run here.
+  # (`just tpm2-luks-vm-test`); vm-watchdog turns on the opt-in watchdog
+  # and panic reboot in an installed VM with an emulated watchdog
+  # (`just watchdog-vm-test`). KubeVirt (nested KVM inside that VM) is not
+  # run here.
   vm:
     name: vm-${{ matrix.suite }}
     needs: image
@@ -130,7 +132,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [smoke, k3s, lifecycle, to-existing-root, tpm2-luks]
+        suite: [smoke, k3s, lifecycle, to-existing-root, tpm2-luks, watchdog]
     env:
       # renovate: datasource=github-releases depName=bootc-dev/bcvk
       BCVK_VERSION: 0.21.0
@@ -228,6 +230,13 @@ jobs:
           set -euo pipefail
           sudo prlimit --pid "$$" --nofile=524288:524288
           just tpm2-luks-vm-test "${DEFAULT_TAG}"
+
+      - name: Watchdog armed and a panic reboots
+        if: matrix.suite == 'watchdog'
+        run: |
+          set -euo pipefail
+          sudo prlimit --pid "$$" --nofile=524288:524288
+          just watchdog-vm-test "${DEFAULT_TAG}"
 
   # "The host runs k3s, and k3s runs CI jobs" on the image job's archive
   # (`just k3s-ci-vm-test`): a disposable Forgejo and forgejo-runner, both

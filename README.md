@@ -109,6 +109,8 @@ The shared base, in both variants:
 - `runner.slice`, a memory- and CPU-capped slice for CI runners and job
   VMs, unused until a unit opts in; see
   [Runner slice](#runner-slice).
+- Inactive drop-ins for a hardware watchdog and a reboot on kernel panic,
+  for headless hosts; see [Watchdog](#watchdog).
 
 The variants, chosen at build time with `VARIANT` (`build/40-variant.sh`):
 
@@ -173,6 +175,37 @@ MemoryHigh=24G
 MemoryMax=28G
 ```
 
+## Watchdog
+
+A headless host that hangs or panics stays down until someone power-cycles
+it. Two drop-ins under `/usr/share/atomic-linux/watchdog/` fix that, and are
+inactive until linked into place: `system.conf.d/50-watchdog.conf` sets
+systemd's `RuntimeWatchdogSec=30s`, so the hardware watchdog resets a host
+whose kernel or PID 1 stops for 30 seconds, and `sysctl.d/50-panic.conf`
+sets `kernel.panic = 10`, so a panic reboots after 10 seconds. They are off by
+default because on a desktop a panic left on screen is worth more than a
+reboot, and a flaky watchdog driver would reset a working machine. Turn
+them on for a host:
+
+```sh
+sudo mkdir -p /etc/systemd/system.conf.d
+sudo ln -s /usr/share/atomic-linux/watchdog/system.conf.d/50-watchdog.conf /etc/systemd/system.conf.d/
+sudo ln -s /usr/share/atomic-linux/watchdog/sysctl.d/50-panic.conf /etc/sysctl.d/
+```
+
+A derived image links them into `/usr/lib/systemd/system.conf.d/` and
+`/usr/lib/sysctl.d/` instead. Both take effect at the next boot, once the
+real root is up: a panic in the initramfs still halts, unless a derived
+image also adds the `panic=10` kernel argument through
+`/usr/lib/bootc/kargs.d/`. systemd uses `/dev/watchdog0`, whose driver (e.g.
+`iTCO_wdt` or `sp5100_tco`) udev loads; without one it logs that and runs
+on. On a machine with more than one, `WatchdogDevice=` chooses another.
+Check with `systemctl show -p RuntimeWatchdogUSec` and
+`cat /sys/class/watchdog/watchdog0/state`. `just watchdog-vm-test` checks
+both in a VM with an emulated i6300esb watchdog, then panics it twice: once
+for the kernel to reboot, and once with `kernel.panic=0` for the watchdog to
+reset.
+
 ## Deriving an image
 
 A downstream repository needs little more than this Containerfile:
@@ -204,6 +237,7 @@ trust bootstrap are validated. Configuration hooks:
 | `/etc/rancher/k3s/config.yaml.d/*.yaml` | k3s settings; use `kubelet-arg+:` to add kubelet reservations without replacing the base list |
 | `/etc/default/k3s-preflight` | `K3S_PREFLIGHT_REQUIRE_KVM=1` on KubeVirt hosts; `K3S_DNS_FORWARD_PER_LINK=1` to forward pod DNS for per-link domains (owns `coredns-custom`) |
 | `/etc/systemd/system/runner.slice.d/*.conf` | Runner memory and CPU limits; see [Runner slice](#runner-slice) |
+| `/etc/systemd/system.conf.d/`, `/etc/sysctl.d/` | Links to the watchdog and panic-reboot drop-ins; see [Watchdog](#watchdog) |
 | `/etc/modules-load.d/`, `/etc/modprobe.d/` | Hardware modules and options, e.g. `kvm_intel nested=1` |
 | `/etc/ssh/sshd_config.d/` | sshd settings; a file sorting before `40-atomic-linux.conf` overrides the key-only defaults |
 | `/etc/credstore/tailscale.authkey` | A Tailscale auth key for `tailscale-enroll.service`; place it on the host, never in an image layer |
