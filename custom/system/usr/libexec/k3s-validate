@@ -1,8 +1,9 @@
 #!/usr/bin/bash
 # Bounded acceptance check for the image's k3s host setup, run as root on a
 # test VM with k3s enabled. It restarts firewalld and k3s, runs three short
-# pods and adds a dummy link with a DNS responder on 192.0.2.53, so do not
-# run it on a production node.
+# pods, adds a dummy link with a DNS responder on 192.0.2.53 and makes a
+# dummy /etc/credstore/k3s-validate-probe and Secret, so do not run it on a
+# production node.
 #
 # Optional thresholds for images that configure kubelet reservations:
 #   K3S_VALIDATE_MIN_RESERVED_CPU_MILLI, K3S_VALIDATE_MIN_RESERVED_MEMORY_GIB
@@ -149,10 +150,16 @@ dns_server='192.0.2.53'
 dns_name='probe.k3s-dns-probe.test'
 dns_answer='192.0.2.1'
 dns_responder=''
+# A dummy credential for k3s-credential@.service, and the Secret it makes.
+credential='k3s-validate-probe'
+credential_file="/etc/credstore/${credential}"
+credential_trace=''
 cleanup_probes() {
     cleanup_pod "${network_pod}"
     cleanup_pod "${resource_pod}"
     cleanup_pod "${dns_pod}"
+    rm -f "${credential_file}" "${credential_trace}"
+    k3s kubectl delete secret "${credential}" --ignore-not-found >/dev/null 2>&1 || true
     if test -n "${dns_responder}"; then
         kill "${dns_responder}" 2>/dev/null || true
     fi
@@ -248,6 +255,59 @@ done
 pid=$(k3s crictl inspect "${container_id}" | jq -er '.info.pid')
 grep -Fq 'kubepods.slice' "/proc/${pid}/cgroup"
 cleanup_pod "${resource_pod}"
+
+# k3s-credential@.service does nothing without its credential, turns it into
+# a Secret without putting the value in argv or the journal, and leaves an
+# existing Secret alone.
+credential_unit="k3s-credential@${credential}.service"
+secret_value() {
+    k3s kubectl get secret "${credential}" -o json | jq -er --arg key "${credential}" '.data[$key] | @base64d'
+}
+secret_version() {
+    k3s kubectl get secret "${credential}" -o jsonpath='{.metadata.resourceVersion}'
+}
+systemctl start "${credential_unit}"
+if k3s kubectl get secret "${credential}" >/dev/null 2>&1; then
+    printf '%s made a Secret without /etc/credstore/%s\n' "${credential_unit}" "${credential}" >&2
+    exit 1
+fi
+credential_value="probe-$(</proc/sys/kernel/random/uuid)"
+credential_base64=$(printf '%s' "${credential_value}" | base64 -w0)
+install -d -m 0700 /etc/credstore
+(
+    umask 077
+    printf '%s' "${credential_value}" >"${credential_file}"
+)
+since=$(date +%s)
+systemctl start "${credential_unit}"
+test "$(secret_value)" = "${credential_value}"
+version=$(secret_version)
+systemctl start "${credential_unit}"
+test "$(secret_version)" = "${version}"
+journalctl --sync
+# Verbose output carries every field, _CMDLINE included.
+journal=$(journalctl --no-pager -q -o verbose --since "@$((since - 1))")
+if grep -Fq -e "${credential_value}" -e "${credential_base64}" <<<"${journal}"; then
+    printf 'the credential value is in the journal\n' >&2
+    exit 1
+fi
+# The same helper again under strace, which records every command line.
+# The default image ships strace; the Utah variant may not.
+if command -v strace >/dev/null; then
+    k3s kubectl delete secret "${credential}" >/dev/null
+    credential_trace=$(mktemp)
+    CREDENTIALS_DIRECTORY=/etc/credstore strace -f -qq -s 65536 -e trace=execve -o "${credential_trace}" \
+        bash /usr/libexec/k3s-credential "${credential}" >/dev/null
+    test "$(secret_value)" = "${credential_value}"
+    grep -Fq kubectl "${credential_trace}"
+    if grep -Fq -e "${credential_value}" -e "${credential_base64}" "${credential_trace}"; then
+        printf 'the credential value is in a command line\n' >&2
+        exit 1
+    fi
+else
+    printf 'warning: no strace, so the command-line check for %s is skipped\n' "${credential_unit}" >&2
+fi
+cleanup_probes
 
 default_zone=''
 default_zone=$(firewall-cmd --get-default-zone)
