@@ -23,7 +23,7 @@ jobs:
       github.event_name == 'pull_request_target' ||
       (github.event.issue.pull_request && startsWith(github.event.comment.body, '/review'))
     # Base-owned policy; the head is fetched only as data inside the sandbox.
-    uses: cgwalters-forge/actions/.github/workflows/cgwalters-review.yml@8456acc87e7684df5727881ab0f725e560a1f388 # agentic-job v0.6.20, shared review task (actions#335)
+    uses: cgwalters-forge/actions/.github/workflows/cgwalters-review.yml@81c8446f6bf9ea56d64582764a30bd5cce5741ce # agentic-job v0.6.21, shared review task (actions#335)
     permissions:
       contents: read
       issues: read
