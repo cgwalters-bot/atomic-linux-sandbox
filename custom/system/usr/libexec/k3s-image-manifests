@@ -1,0 +1,30 @@
+#!/usr/bin/bash
+# Reconcile only the image's part of the default k3s manifests directory.
+set -euo pipefail
+shopt -s nullglob nocaseglob
+umask 077
+
+image=$(jq -er '."image-name" | strings | select(length > 0)' /usr/share/ublue-os/image-info.json)
+source_dir=/usr/share/${image}/k3s
+links=/var/lib/rancher/k3s/server/manifests/atomic-linux-image
+
+# Do not follow a replaced managed directory into another manifest directory.
+if [[ -L "${links}" ]]; then
+    printf 'Expected a directory, not a symlink: %s\n' "${links}" >&2
+    exit 1
+fi
+
+for link in "${links}"/*; do
+    [[ -L "${link}" ]] || continue
+    file=${source_dir}/${link##*/}
+    if [[ ! -f "${file}" || -L "${file}" || $(readlink -- "${link}") != "${file}" ]]; then
+        rm -- "${link}"
+    fi
+done
+
+for file in "${source_dir}"/*.{yaml,yml,json}; do
+    [[ -f "${file}" && ! -L "${file}" ]] || continue
+    mkdir -p -- "${links}"
+    link=${links}/${file##*/}
+    [[ -L "${link}" ]] || ln -sT -- "${file}" "${link}"
+done
