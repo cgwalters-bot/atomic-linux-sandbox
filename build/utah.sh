@@ -21,6 +21,7 @@ readonly SYSTEM_PATHS=(
 	usr/lib/systemd/system/k3s.service
 	usr/libexec/atomic-linux/k3s-dns-forward
 	usr/libexec/k3s-credential
+	usr/libexec/k3s-image-manifests
 	usr/libexec/k3s-preflight
 	usr/libexec/k3s-validate
 )

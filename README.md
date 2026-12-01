@@ -234,6 +234,7 @@ trust bootstrap are validated. Configuration hooks:
 | --- | --- |
 | `/usr/libexec/atomic-linux/write-image-info` | Record the derived image's name and update origin in `image-info.json` |
 | `/etc/rancher/k3s/config.yaml.d/*.yaml` | k3s settings; use `kubelet-arg+:` to add kubelet reservations without replacing the base list |
+| `/usr/share/<image-name>/k3s/` | Image-owned k3s manifests, linked at each k3s start |
 | `/etc/default/k3s-preflight` | `K3S_PREFLIGHT_REQUIRE_KVM=1` on KubeVirt hosts; `K3S_DNS_FORWARD_PER_LINK=1` to forward pod DNS for per-link domains (owns `coredns-custom`) |
 | `/etc/systemd/system/runner.slice.d/*.conf` | Runner memory and CPU limits; see [Runner slice](#runner-slice) |
 | `/etc/systemd/system.conf.d/`, `/etc/sysctl.d/` | Links to the watchdog and panic-reboot drop-ins; see [Watchdog](#watchdog) |
@@ -242,6 +243,15 @@ trust bootstrap are validated. Configuration hooks:
 | `/etc/credstore/tailscale.authkey` | A Tailscale auth key or OAuth client secret (`tskey-client-...?ephemeral=false&preauthorized=true`) for `tailscale-enroll.service`; place it on the host, never in an image layer |
 | `/usr/share/atomic-linux/tailscale/<hostname>.env` | `TS_UP_ARGS` for that host's `tailscale-enroll.service`, e.g. `--advertise-tags=tag:server`, which an OAuth client secret needs; never the key, as the arguments pass verbatim. `<hostname>` is the full hostname when systemd loaded its units, normally `/etc/hostname` |
 | `k3s-credential@NAME.service`, `/etc/credstore/NAME` | Enable per credential to create the Kubernetes Secret `NAME`; the credential stays on the host, never in an image layer |
+
+To ship k3s AddOns, put regular `.yaml`, `.yml` or `.json` files directly in
+`/usr/share/<image-name>/k3s/`, using the name recorded by `write-image-info`.
+Use unique AddOn names across the cluster, including k3s's bundled AddOns.
+With the default k3s data directory, k3s startup maintains the symlinks in
+`/var/lib/rancher/k3s/server/manifests/atomic-linux-image/`. Keep local manifests
+outside that reserved subdirectory. The base image ships no manifests and
+still leaves k3s disabled. A new image revision changes what k3s applies;
+removing a file removes its link, **not** the objects it previously created.
 
 A derived image that installs packages should run `dnf5 clean all` (or reuse
 this repository's `build/clean-stage.sh` pattern) so its own
@@ -487,6 +497,10 @@ just k3s-ci-vm-test                        # k3s runs a Forgejo Actions job in a
 
 `kubevirt-test` needs nested virtualization on the machine running it and
 removes the VM it creates; `KEEP_FAILED_VM=1` keeps a failed one.
+
+`just composefs-vm-test` also checks that k3s applies an image-owned manifest,
+updates its ConfigMap after an image upgrade, and drops the symlink after
+switching to an image without the manifest.
 
 `k3s-ci-vm-test` ([tests/k3s-ci-vm-test.sh](tests/k3s-ci-vm-test.sh)) installs
 the image in a disposable VM, enables k3s and runs `k3s-validate`, then the

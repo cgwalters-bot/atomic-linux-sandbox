@@ -9,6 +9,7 @@ After=network-online.target firewalld.service k3s-preflight.service k3s-dns-forw
 
 [Service]
 Type=notify
+ExecStartPre=/usr/bin/bash /usr/libexec/k3s-image-manifests
 ExecStart=/usr/bin/k3s server
 KillMode=process
 Delegate=yes
