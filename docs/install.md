@@ -20,6 +20,28 @@ On composefs, bootc ignores `--enforce-container-sigpolicy` and records the
 image's origin as unverified; `/etc/containers/policy.json`, which is still
 checked on every pull, is the only signature enforcement.
 
+## Set the hostname before the first boot
+
+If your derived image has units selected by `ConditionHost=` or reads
+per-host `EnvironmentFile=` paths with `%H`, pass the hostname when you
+install. Add this argument to `bootc install to-disk` or
+`bootc install to-existing-root` alongside the other install options:
+
+```sh
+--karg=systemd.hostname=HOSTNAME
+```
+
+Replace `HOSTNAME` with the target machine's name, matching the name in the
+unit condition or the filename. PID 1 applies this kernel argument during
+early boot, before loading the units. It takes precedence over
+`/etc/hostname` at boot but does not write that file. Setting the hostname
+after logging in is too late for units that must run on the first boot.
+Omit the argument if you don't need an install-time override.
+
+`just composefs-vm-test` passes this argument at installation and checks
+that a test unit with both `ConditionHost=` and a `%H` environment file has
+already run when it connects to the VM on the first boot.
+
 ## Onto an existing Fedora machine: `bootc install to-existing-root`
 
 This installs the image into the machine's current root filesystem. bootc

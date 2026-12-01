@@ -3,7 +3,8 @@
 # disposable libvirt VM: install, then stage, switch and roll back across
 # three derived images, with an /etc and /var edit that must survive. The
 # first three boots also check the image-owned k3s manifest lifecycle.
-# After the install it records which bootloader started the system, the Secure
+# On the first installed boot it checks a unit gated on the install-time
+# hostname, then records which bootloader started the system, the Secure
 # Boot state and the ESP's headroom (libvirt-vm.sh, check_boot), and
 # reports, without failing, whether btrfs fs-verity reads of compressed
 # extents work (btrfs-verity-check.sh).
@@ -23,6 +24,7 @@ source "$(dirname "$0")/libvirt-vm.sh"
 readonly MARKER=/usr/share/atomic-linux-composefs-test
 readonly MANIFEST=atomic-linux-image-test.json
 readonly MANIFEST_LINK=/var/lib/rancher/k3s/server/manifests/atomic-linux-image/${MANIFEST}
+readonly FIRST_BOOT_HOST=first-boot-test
 readonly VERITY_CHECK_SECS=300
 readonly TEST_UPDATE_SERVICE="${COMPOSEFS_TEST_UPDATE_SERVICE:-1}"
 
@@ -61,6 +63,13 @@ derive() {
 		printf '%s\n' "RUN image=\$(jq -er '.\"image-name\"' /usr/share/ublue-os/image-info.json) && \\" \
 			"    dir=\"/usr/share/\${image}/k3s\" && mkdir -p \"\${dir}\" && \\" \
 			"    echo '${configmap}' > \"\${dir}/${MANIFEST}\"" >>"${dir}/Containerfile"
+	fi
+	# Only the installed image needs the first-boot probe.
+	if [[ "${revision}" == one ]]; then
+		cp "$(dirname "$0")/first-boot-hostname/"{first-boot-hostname.service,"${FIRST_BOOT_HOST}.env"} "${dir}/" || { rm -rf "${dir}"; return 1; }
+		printf '%s\n' 'COPY first-boot-hostname.service /usr/lib/systemd/system/' \
+			"COPY ${FIRST_BOOT_HOST}.env /usr/share/atomic-linux-test/" \
+			'RUN systemctl enable first-boot-hostname.service' >>"${dir}/Containerfile"
 	fi
 	id=$("${PODMAN}" build --quiet --tag "${test_repo}:${tag}" "${dir}") || { rm -rf "${dir}"; return 1; }
 	rm -rf "${dir}"
@@ -121,7 +130,10 @@ derive three other
 
 # Set created first: a failed SSH wait can still leave a defined VM behind.
 created=1
-vm_install --disk-size 20G --memory 4G --cpus 4 "${test_repo}:current"
+vm_install --disk-size 20G --memory 4G --cpus 4 --karg="systemd.hostname=${FIRST_BOOT_HOST}" "${test_repo}:current"
+
+# The unit is ordered before sshd, so no start or retry is needed after SSH.
+VM_CALL_TIMEOUT=30 vm 'systemctl status --no-pager first-boot-hostname.service'
 
 # shellcheck disable=SC2016 # expanded by the VM's shell
 vm 'set -eu

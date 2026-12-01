@@ -1,0 +1,14 @@
+[Unit]
+Description=Check the install-time hostname on the first boot
+ConditionHost=first-boot-test
+Before=sshd.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/usr/share/atomic-linux-test/%H.env
+ExecStart=/usr/bin/test ${FIRST_BOOT_HOST} = first-boot-test
+RemainAfterExit=yes
+TimeoutStartSec=10s
+
+[Install]
+WantedBy=multi-user.target
