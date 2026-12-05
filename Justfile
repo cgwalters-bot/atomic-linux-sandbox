@@ -107,10 +107,26 @@ build-utah tag="utah":
         --tag "${IMAGE_NAME}:{{ tag }}" \
         .
 
+# The one-job runner VM (Containerfile.runner-vm) from a local build, as IMAGE_NAME:tag.
+[group('Image')]
+build-runner-vm base=(local_image + ":server") tag="runner-vm":
+    ${PODMAN} build \
+        --file Containerfile.runner-vm \
+        --security-opt=label=disable \
+        --build-arg "BASE_IMAGE={{ base }}" \
+        --build-arg "UBLUE_IMAGE_TAG={{ tag }}" \
+        --label "org.opencontainers.image.title=${IMAGE_NAME}-runner-vm" \
+        --label "org.opencontainers.image.description=One-job CI runner VM" \
+        --label "org.opencontainers.image.revision=$(git rev-parse HEAD 2>/dev/null || true)" \
+        --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        --pull=never \
+        --tag "${IMAGE_NAME}:{{ tag }}" \
+        .
+
 # ShellCheck over build scripts, host helpers and tests, plus audit parser tests.
 [group('Quality')]
 lint:
-    shellcheck build/*.sh custom/system/usr/libexec/k3s-* custom/system/usr/libexec/tailscale-* custom/variants/desktop/system/usr/libexec/tailscale-* tests/*.sh tests/image/*.sh tests/k3s-ci/*.sh tests/kubevirt/*.sh tests/sealed/*.sh
+    shellcheck build/*.sh custom/system/usr/libexec/k3s-* custom/system/usr/libexec/tailscale-* custom/variants/desktop/system/usr/libexec/tailscale-* custom/runner-vm/system/usr/libexec/runner-vm/* tests/*.sh tests/image/*.sh tests/k3s-ci/*.sh tests/kubevirt/*.sh tests/sealed/*.sh
     python3 -B -m unittest discover -s tests -p 'test_transient_etc*.py'
     python3 -B -m unittest discover -s tests -p 'test_desktop.py'
     python3 -B -m unittest discover -s tests -p 'test_k3s_dns_forward.py'
@@ -128,7 +144,7 @@ signing-test:
 # Containerfile lint (pulls the hadolint image).
 [group('Quality')]
 hadolint:
-    for file in Containerfile Containerfile.utah build/Containerfile.sealed tests/sealed/Containerfile; do ${PODMAN} run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro,Z" docker.io/hadolint/hadolint:v2.12.0 < "$file" || exit; done
+    for file in Containerfile Containerfile.utah Containerfile.runner-vm build/Containerfile.sealed tests/sealed/Containerfile; do ${PODMAN} run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro,Z" docker.io/hadolint/hadolint:v2.12.0 < "$file" || exit; done
 
 # Justfile formatting.
 [group('Quality')]
@@ -248,6 +264,11 @@ tpm2-luks-vm-test tag=DEFAULT_TAG:
 [group('Virtual Machine')]
 k3s-ci-vm-test tag=DEFAULT_TAG:
     bash tests/k3s-ci-vm-test.sh "{{ local_image }}:{{ tag }}"
+
+# The runner VM runs one job a disposable Forgejo dispatched, then powers off.
+[group('Virtual Machine')]
+runner-vm-test tag="runner-vm":
+    bash tests/runner-vm-test.sh "{{ local_image }}:{{ tag }}"
 
 # Opt-in watchdog armed (emulated i6300esb) and a panic reboot in a disposable VM.
 [group('Virtual Machine')]
