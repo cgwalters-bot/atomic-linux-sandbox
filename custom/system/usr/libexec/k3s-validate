@@ -78,12 +78,15 @@ systemctl restart k3s.service
 wait_for_node
 wait_for_coredns
 
-k3s --version | grep -Fq "${K3S_VERSION}"
+# Capture output before testing it so an early match cannot SIGPIPE k3s.
+version_output=$(k3s --version)
+grep -Fq "${K3S_VERSION}" <<<"${version_output}"
 if k3s kubectl -n kube-system get deployment traefik >/dev/null 2>&1; then
     printf 'Traefik must be disabled\n' >&2
     exit 1
 fi
-if k3s kubectl -n kube-system get daemonset -l app=svclb -o name | grep -q .; then
+svclb_daemonsets=$(k3s kubectl -n kube-system get daemonset -l app=svclb -o name)
+if test -n "${svclb_daemonsets}"; then
     printf 'ServiceLB must be disabled\n' >&2
     exit 1
 fi
@@ -223,7 +226,8 @@ resolvectl dns "${dns_link}" "${dns_server}"
 resolvectl domain "${dns_link}" "~${dns_name#*.}"
 resolvectl default-route "${dns_link}" false
 for attempt in $(seq 1 15); do
-    if resolvectl query --cache=no "${dns_name}" 2>/dev/null | grep -Fq "${dns_answer}"; then
+    if answer=$(resolvectl query --cache=no "${dns_name}" 2>/dev/null) &&
+        grep -Fq "${dns_answer}" <<<"${answer}"; then
         break
     fi
     test "${attempt}" -lt 15 || { printf 'host does not resolve %s through %s\n' "${dns_name}" "${dns_link}" >&2; exit 1; }
@@ -233,7 +237,16 @@ K3S_DNS_FORWARD_PER_LINK=1 python3 -I /usr/libexec/atomic-linux/k3s-dns-forward
 # kubelet's ConfigMap sync and CoreDNS's reload each take up to a minute or so.
 # shellcheck disable=SC2016 # expanded by the pod's shell
 k3s kubectl run "${dns_pod}" --restart=Never --image="${busybox}" -- \
-    sh -cu 'for i in $(seq 1 60); do nslookup "$1." | grep -Fq "$2" && exit 0; sleep 3; done; nslookup "$1."; exit 1' \
+    sh -cu '
+        for i in $(seq 1 60); do
+            if answer=$(nslookup "$1."); then
+                case "$answer" in *"$2"*) exit 0 ;; esac
+            fi
+            sleep 3
+        done
+        nslookup "$1."
+        exit 1
+    ' \
     sh "${dns_name}" "${dns_answer}"
 wait_for_pod_success "${dns_pod}" 120
 cleanup_probes
